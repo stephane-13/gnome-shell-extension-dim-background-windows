@@ -14,8 +14,6 @@ This extension has been tested on:
  - Ubuntu 25.04 using Gnome 48.0 / Wayland.
  - Ubuntu 24.10 using Gnome 47.0 / Wayland.
  - Ubuntu 24.04 using Gnome 46.0 / Wayland.
- - Ubuntu 23.10 using Gnome 45.2 / Wayland.
- - Fedora 39 using Gnome 45.3 / Wayland.
 
 This extension shouldn't conflict with any other extension.
 It simply adds an effect - a GLSL fragment shader - to alter the brightness and saturation of background windows.
@@ -50,7 +48,15 @@ gnome-extensions pack .
 This will generate the zip file above, which can then be installed (use the --force flag if a previous version of the extension is already installed).
 Logout / login is usually required to see the code changes effect.
 
+# Tests
+
+Run the effect lifecycle tests with Node.js 18 or newer:
+```
+node --no-warnings --experimental-vm-modules --test tests/extension.test.cjs
+```
+
 # Versions History
+- Version 26 : Gnome 45-51    - Fixed two GPU memory leaks related to night/dark mode and background actors
 - Version 25 : Gnome 45-51    - Ported the shader effect to the Gnome 51 API while preserving Gnome 45-50 support (Gnome 51 runtime testing pending)
 - Version 24 : Gnome 45-50    - Fixed recursion error
 - Version 22 : Gnome 45-50    - Added support for Gnome 50

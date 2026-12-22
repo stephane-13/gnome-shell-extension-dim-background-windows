@@ -92,6 +92,7 @@ export default class DimBackgroundWindowsExtension extends Extension {
         this.on_background_change = null;
         // An object to store the listener for the exclude-regex setting change
         this.on_exclude_regex_change = null;
+        this._dimmed_actors = new Set();
 
         // Enable the dimming effect, which could have been previsouly disabled by the keyboard shortcut
         this.settings.set_boolean( 'dimming-enabled', true );
@@ -219,11 +220,11 @@ export default class DimBackgroundWindowsExtension extends Extension {
             this.on_toggle_key = null;
         }
 
-        // Loop on each window
-        global.get_window_actors().forEach( ( window_actor ) => {
-            // Disable the dim effect on the window
+        // Clean up windows and monitor backgrounds, including detached cached effects.
+        for( const window_actor of this._dimmed_actors ) {
             this._disable_window_dimming( window_actor, true );
-        });
+        }
+        this._dimmed_actors = null;
 
         // Delete the settings objects
         this.interfaceSettings = null;
@@ -345,6 +346,9 @@ export default class DimBackgroundWindowsExtension extends Extension {
 
             // Exit if the window is not dimmable 
             if( ! this._is_dimmable_type( meta_window ) ) {
+                if( window_actor.get_effect( 'dim' ) ) {
+                    this._disable_window_dimming( window_actor );
+                }
                 return;
             }
 
@@ -497,9 +501,15 @@ export default class DimBackgroundWindowsExtension extends Extension {
         if( ! effect ) {
             effect = new DimWindowEffect( this._getBrightness(), this._getSaturation() );
             window_actor._effect = effect;
+            this._dimmed_actors.add( window_actor );
         } else {
             effect.set_brightness( this._getBrightness() );
             effect.set_saturation( this._getSaturation() );
+        }
+        if( ! window_actor._on_destroy ) {
+            window_actor._on_destroy = window_actor.connect( 'destroy', actor => {
+                this._disable_window_dimming( actor, true, true );
+            });
         }
         window_actor.add_effect_with_name( 'dim', effect );
 
@@ -521,7 +531,7 @@ export default class DimBackgroundWindowsExtension extends Extension {
             effect.set_brightness( this._getBrightness() );
         });
         // Listen to the brightness dark style setting change
-        window_actor._on_update_brightness_night_light = this.settings.connect( 'changed::brightness-dark-style', () => {
+        window_actor._on_update_brightness_dark_style = this.settings.connect( 'changed::brightness-dark-style', () => {
             effect.set_brightness( this._getBrightness() );
         });
 
@@ -561,7 +571,7 @@ export default class DimBackgroundWindowsExtension extends Extension {
     }
 
     // Function used to delete the window effect and to disconnect all listeners from the window
-    _disable_window_dimming( window_actor, destroy_effect = false ) {
+    _disable_window_dimming( window_actor, destroy_effect = false, actor_destroyed = false ) {
 
         // Remove the brightness update event listener
         if( window_actor._on_update_brightness ) {
@@ -629,17 +639,25 @@ export default class DimBackgroundWindowsExtension extends Extension {
             delete window_actor.on_night_light_change;
         }
 
-        // Detach the dim effect (keep for reuse)
-        if( window_actor.get_effect( 'dim' ) ) {
+        // Detach the dim effect (keep for reuse unless the actor is being destroyed).
+        if( ! actor_destroyed && window_actor.get_effect( 'dim' ) ) {
             window_actor.remove_effect_by_name( 'dim' );
         }
 
-        // Optionally destroy the effect object
-        if( destroy_effect && window_actor._effect ) {
-            if( typeof window_actor._effect.destroy === 'function' ) {
-                window_actor._effect.destroy();
+        if( destroy_effect ) {
+            if( window_actor._on_destroy ) {
+                window_actor.disconnect( window_actor._on_destroy );
+                delete window_actor._on_destroy;
             }
-            delete window_actor._effect;
+            this._dimmed_actors.delete( window_actor );
+            if( window_actor._effect ) {
+                // ShaderEffect is not an Actor; explicitly dispose detached effects.
+                // An attached effect is released by Clutter when it destroys the actor.
+                if( ! actor_destroyed || ! window_actor._effect.get_actor() ) {
+                    window_actor._effect.run_dispose();
+                }
+                delete window_actor._effect;
+            }
         }
     }
         
